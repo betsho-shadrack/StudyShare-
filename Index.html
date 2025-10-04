@@ -1,0 +1,112 @@
+<!DOCTYPE html><html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudyShare</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" />
+</head>
+<body class="bg-gray-100 min-h-screen">
+  <header class="bg-blue-600 text-white p-4 shadow-md">
+    <h1 class="text-2xl font-bold">📘 StudyShare</h1>
+    <p class="text-sm">Upload and share school resources</p>
+  </header>  <main class="p-4 max-w-3xl mx-auto">
+    <!-- Upload Form -->
+    <section class="bg-white p-4 rounded shadow mb-6">
+      <h2 class="text-lg font-semibold mb-2">Upload Resource</h2>
+      <form id="uploadForm" class="space-y-3">
+        <input type="text" id="title" placeholder="Title" class="w-full border p-2 rounded" required />
+        <input type="text" id="subject" placeholder="Subject" class="w-full border p-2 rounded" required />
+        <input type="text" id="grade" placeholder="Grade" class="w-full border p-2 rounded" required />
+        <input type="file" id="fileInput" class="w-full" required />
+        <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded">Upload</button>
+      </form>
+    </section><!-- Resource List -->
+<section>
+  <h2 class="text-lg font-semibold mb-2">Shared Resources</h2>
+  <div id="resourcesList" class="grid gap-4"></div>
+</section>
+
+  </main>  <!-- Firebase SDK -->  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js"></script>  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-storage.js"></script>  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js"></script>  <script>
+    // TODO: Replace with your Firebase config from Project Settings
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    // Initialize Firebase
+    const app = firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    const storage = firebase.storage();
+
+    const uploadForm = document.getElementById("uploadForm");
+    const resourcesList = document.getElementById("resourcesList");
+
+    // Upload resource
+    uploadForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = document.getElementById("title").value;
+      const subject = document.getElementById("subject").value;
+      const grade = document.getElementById("grade").value;
+      const file = document.getElementById("fileInput").files[0];
+      if (!file) return alert("Please choose a file");
+
+      try {
+        // Upload file to Storage
+        const storageRef = storage.ref(`resources/${Date.now()}_${file.name}`);
+        await storageRef.put(file);
+        const fileURL = await storageRef.getDownloadURL();
+
+        // Save metadata in Firestore
+        await db.collection("resources").add({
+          title,
+          subject,
+          grade,
+          fileURL,
+          likes: 0,
+          created: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        alert("Upload successful!");
+        uploadForm.reset();
+        loadResources();
+      } catch (error) {
+        console.error("Error uploading file:", error);
+        alert("Upload failed. Check console for details.");
+      }
+    });
+
+    // Load resources
+    async function loadResources() {
+      resourcesList.innerHTML = "<p>Loading...</p>";
+      const snapshot = await db.collection("resources").orderBy("created", "desc").get();
+      resourcesList.innerHTML = "";
+      snapshot.forEach((doc) => {
+        const res = doc.data();
+        const div = document.createElement("div");
+        div.className = "bg-white p-4 rounded shadow";
+        div.innerHTML = `
+          <h3 class="font-bold">${res.title}</h3>
+          <p class="text-sm">Subject: ${res.subject} | Grade: ${res.grade}</p>
+          <a href="${res.fileURL}" target="_blank" class="text-blue-600 underline">Download</a>
+          <div class="mt-2">
+            <button onclick="likeResource('${doc.id}', ${res.likes})" class="bg-pink-500 text-white px-2 py-1 rounded">❤️ ${res.likes}</button>
+          </div>
+        `;
+        resourcesList.appendChild(div);
+      });
+    }
+
+    // Like resource
+    async function likeResource(id, currentLikes) {
+      await db.collection("resources").doc(id).update({ likes: currentLikes + 1 });
+      loadResources();
+    }
+
+    // Initial load
+    loadResources();
+  </script></body>
+          </html>
